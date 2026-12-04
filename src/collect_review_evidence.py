@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from urllib.request import Request,urlopen
 from urllib.parse import urlparse
+from source_adapters import mnq_margin,fomc_dates
 SOURCES={'bls':'https://www.bls.gov/schedule/news_release/bls.ics','fomc':'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm','sessions':'https://www.cmegroup.com/trading-hours.html','margin':'https://www.ampfutures.com/trading-info/margins','news_margin':'https://www.ampfutures.com/news/margin-changes-economic-news-releases'}
 def parse_bls(raw):
  text=raw.decode('utf-8').replace('\r\n ','').replace('\r\n\t','')
@@ -33,6 +34,8 @@ def collect(dest):
     if not raw or len(raw)>2000000:raise ValueError('Invalid response size')
    h=hashlib.sha256(raw).hexdigest();(dest/(h+'.evidence')).write_bytes(raw);item.update(fetch_ok=True,sha256=h,bytes=len(raw))
    if name=='bls':item['extracted_events']=parse_bls(raw)
+   elif name=='margin':item['extracted_margin']=mnq_margin(raw)
+   elif name=='fomc':item['extracted_calendar']=fomc_dates(raw,datetime.now(timezone.utc).year)
   except Exception as e:item.update(fetch_or_parse_ok=False,error=f'{type(e).__name__}: {e}')
   result['sources'][name]=item
  result['manual_requirements']=['Product-specific sessions and holiday exceptions','Complete named-news exclusions including FOMC','Broker server offset verified against fresh timestamp evidence','Applicable broker margin and news-related margin changes','Commission/fee basis and continued validity of disclosed assumptions']
