@@ -1,0 +1,31 @@
+name: Collect reviewed-input evidence
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/collect-reviewed-evidence.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reviewed-source-collection
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 377761aafff2299b809f8d4a30756b7d30c9620a
+      - name: Collect public sources without signing or publishing inputs
+        run: python3 src/collect_review_evidence.py collected
+      - name: Preserve review evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-input-evidence
+          path: collected/
+          retention-days: 7
+      - name: Explain authorization boundary
+        run: |
+          echo 'Source collection only. Review collection.json for unavailable or changed sources. No package was signed, no expiry was extended, and no trading authorization was changed.' >> "$GITHUB_STEP_SUMMARY"
