@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 377761aafff2299b809f8d4a30756b7d30c9620a
+          ref: 6d73bacff0877671d493aafd57f507e397c576ea
       - name: Collect public sources without signing or publishing inputs
         run: python3 src/collect_review_evidence.py collected
       - name: Preserve review evidence
