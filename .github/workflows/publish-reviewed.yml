@@ -1,0 +1,34 @@
+name: Deliver reviewed signed package
+on:
+  push:
+    branches: [reviewed-feed]
+    paths: ['reviewed-packages/*.fmt']
+permissions:
+  contents: write
+concurrency:
+  group: reviewed-input-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: reviewed-feed
+          fetch-depth: 0
+      - name: Verify signature, expiry, scope and monotonic sequence
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate=$(find reviewed-packages -maxdepth 1 -name '*.fmt' -type f | sort | tail -n 1)
+          test -n "$candidate"
+          python3 src/verify_release.py "$candidate" keys/reviewer-public.pem
+      - name: Publish verified bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'Reviewed input delivery'
+          git config user.email 'actions@users.noreply.github.com'
+          git add latest.fmt
+          git commit -m 'Deliver reviewed signed operating-input package'
+          git push origin HEAD:reviewed-feed
