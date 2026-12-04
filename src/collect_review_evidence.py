@@ -18,7 +18,11 @@ def parse_bls(raw):
   starts=[(k,v) for k,v in fields.items() if k.split(';')[0]=='DTSTART']
   if len(starts)!=1:raise ValueError('Missing or ambiguous event time')
   k,v=starts[0]
-  if not (v.endswith('Z') or 'TZID=America/New_York' in k or 'TZID=US/Eastern' in k):raise ValueError('Unverified event timezone')
+  if k=='DTSTART' and v.endswith('Z'):
+   datetime.strptime(v,'%Y%m%dT%H%M%SZ')
+  elif k in ('DTSTART;TZID=America/New_York','DTSTART;TZID=US/Eastern'):
+   datetime.strptime(v,'%Y%m%dT%H%M%S')
+  else:raise ValueError('Unverified event timezone')
   events.append(dict(type=matches[0],source_time=v,time_property=k,title=summary))
  if not events:raise ValueError('No named events parsed')
  return events
