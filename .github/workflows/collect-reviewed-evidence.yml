@@ -29,3 +29,14 @@ jobs:
       - name: Explain authorization boundary
         run: |
           echo 'Source collection only. Review collection.json for unavailable or changed sources. No package was signed, no expiry was extended, and no trading authorization was changed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail when source collection is unavailable or invalid
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          result=json.loads(Path('collected/collection.json').read_text())
+          failures=[name for name,item in result['sources'].items() if not item.get('fetch_ok') or item.get('fetch_or_parse_ok') is False]
+          if failures:
+              raise SystemExit('Source review blocked: '+', '.join(failures))
+          print('Collection succeeded; semantic human review still required. No authorization to sign.')
+          PY
