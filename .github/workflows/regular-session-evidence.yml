@@ -1,0 +1,48 @@
+name: Official regular-session evidence supplement
+on:
+  schedule:
+    - cron: '37 6,18 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/regular-session-evidence.yml']
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: regular-session-evidence
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b437b72e3572594f53378f0692d037f1442e5f47
+      - name: Collect official regular sessions only
+        run: python3 src/official_regular_sessions.py session-evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: regular-session-evidence
+          path: session-evidence/
+          retention-days: 14
+      - name: Maintain source-specific alert
+        if: always()
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const fs=require('fs');
+            const path='session-evidence/regular-session-result.json';
+            const r=fs.existsSync(path)?JSON.parse(fs.readFileSync(path,'utf8')):{fetch_parse_ok:false,error:'Missing collection result'};
+            const title='FitMomTrader regular-session source requires review';
+            const issues=await github.paginate(github.rest.issues.listForRepo,{...context.repo,state:'open',creator:'github-actions[bot]',per_page:100});
+            const issue=issues.find(i=>i.title===title&&!i.pull_request);
+            if(!r.fetch_parse_ok) {
+              if(!issue) await github.rest.issues.create({...context.repo,title,body:'Official AMP regular-session fetching or schema validation failed. Review workflow evidence. No signing, publication, expiry extension or VPS change was performed. Existing BLS and CME holiday review requirements remain.\n\nRun: https://github.com/'+context.repo.owner+'/'+context.repo.repo+'/actions/runs/'+context.runId});
+              core.setFailed('Regular-session source requires review');
+            } else if(issue) {
+              await github.rest.issues.createComment({...context.repo,issue_number:issue.number,body:'Regular-session source recovered. This does not clear BLS, holiday, broker validation or hosted acceptance requirements.'});
+              await github.rest.issues.update({...context.repo,issue_number:issue.number,state:'closed'});
+            }
+            await core.summary.addHeading('Regular sessions only; no trading authorization').addCodeBlock(JSON.stringify(r,null,2)).write();
