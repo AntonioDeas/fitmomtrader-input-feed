@@ -5,6 +5,20 @@ from urllib.request import Request, urlopen
 
 URL = 'https://raw.githubusercontent.com/AntonioDeas/fitmomtrader-input-feed/reviewed-feed/latest.fmt'
 
+# Cached broker specification reviewed December 12, 2026. Advisory only:
+# deployment must reverify the actual broker expiration and successor contract.
+ROLL_CUTOFF_UTC = 1797033540  # 2026-12-11 23:59 UTC, expiration minus 7 days
+
+def operational_alerts(now, issued, cutoff=ROLL_CUTOFF_UTC):
+    alerts = []
+    if now >= cutoff:
+        alerts.append('CONTRACT_ROLL_BLACKOUT_REQUIRES_VERIFIED_MIGRATION')
+    elif cutoff-now <= 7*86400:
+        alerts.append('CONTRACT_ROLL_APPROACHING_PREPARE_SUCCESSOR')
+    if now-issued > 86400:
+        alerts.append('PUBLICATION_TOO_OLD_FOR_FRESH_NETWORK_ADMISSION')
+    return alerts
+
 def inspect(raw, public_key, now):
     if not 0 < len(raw) <= 32768 or b'\r' in raw:
         raise ValueError('Invalid package size/encoding')
@@ -24,10 +38,21 @@ def inspect(raw, public_key, now):
         raise ValueError('Invalid signed coverage window')
     remaining = expiry-now
     level = 'expired' if remaining <= 0 else 'urgent' if remaining <= 21600 else 'approaching' if remaining <= 86400 else 'healthy'
+    coverage_level = level
+    alerts = operational_alerts(now, issued)
+    if level != 'expired' and 'CONTRACT_ROLL_BLACKOUT_REQUIRES_VERIFIED_MIGRATION' in alerts:
+        level = 'urgent'
+    elif level == 'healthy' and alerts:
+        level = 'approaching'
     return dict(sequence=sequence, expiry_utc=expiry, hours_remaining=round(remaining/3600, 2),
                 level=level, body_sha256=hashlib.sha256(body).hexdigest(),
+                coverage_level=coverage_level, alerts=alerts, error='; '.join(alerts),
+                rollover_cutoff_utc=ROLL_CUTOFF_UTC,
+                rollover_basis='Cached broker MNQZ26 expiry 2026-12-18T23:59Z minus existing 7-day guard; reverify before migration',
                 fresh_network_admission=now-issued <= 86400,
                 hosted_acceptance='UNKNOWN: public-feed monitoring cannot read VPS journals',
+                market_data='UNKNOWN: no hosted telemetry available to this public monitor',
+                evaluations='UNKNOWN: no hosted telemetry available to this public monitor',
                 authorizes_trading=False)
 
 def main(public_key):
@@ -44,3 +69,4 @@ def main(public_key):
 if __name__ == '__main__':
     import sys
     main(sys.argv[1])
+
