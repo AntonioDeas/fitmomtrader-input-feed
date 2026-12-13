@@ -7,6 +7,7 @@ URL = 'https://raw.githubusercontent.com/AntonioDeas/fitmomtrader-input-feed/rev
 
 # Cached broker specification reviewed December 12, 2026. Advisory only:
 # deployment must reverify the actual broker expiration and successor contract.
+ROLL_CUTOFFS = {'MNQZ26':1797033540,'MNQH27':1804895940}
 ROLL_CUTOFF_UTC = 1797033540  # 2026-12-11 23:59 UTC, expiration minus 7 days
 
 def operational_alerts(now, issued, cutoff=ROLL_CUTOFF_UTC):
@@ -31,7 +32,8 @@ def inspect(raw, public_key, now):
         subprocess.run(['openssl', 'dgst', '-sha256', '-verify', str(public_key),
                         '-signature', str(p/'sig'), str(p/'body')], check=True, capture_output=True)
     lines = body.decode('ascii').splitlines()
-    if lines[0] != 'FMT_REVIEWED_2' or lines[2] != 'AMPGlobalUSA-Demo|MNQZ26|USD|DEMO|SOURCE_ALIGNED_R2_ORIGINAL_EXITS':
+    scopes={'AMPGlobalUSA-Demo|'+s+'|USD|DEMO|SOURCE_ALIGNED_R2_ORIGINAL_EXITS':s for s in ROLL_CUTOFFS}
+    if lines[0] != 'FMT_REVIEWED_2' or lines[2] not in scopes:
         raise ValueError('Unexpected scope/schema')
     sequence, issued, start, expiry = map(int, lines[1].split('|'))
     if not sequence > 0 or not start <= issued <= now or not 0 < expiry-issued <= 259200:
@@ -39,7 +41,8 @@ def inspect(raw, public_key, now):
     remaining = expiry-now
     level = 'expired' if remaining <= 0 else 'urgent' if remaining <= 21600 else 'approaching' if remaining <= 86400 else 'healthy'
     coverage_level = level
-    alerts = operational_alerts(now, issued)
+    symbol=scopes[lines[2]];cutoff=ROLL_CUTOFFS[symbol]
+    alerts = operational_alerts(now, issued, cutoff)
     if level != 'expired' and 'CONTRACT_ROLL_BLACKOUT_REQUIRES_VERIFIED_MIGRATION' in alerts:
         level = 'urgent'
     elif level == 'healthy' and alerts:
@@ -47,8 +50,8 @@ def inspect(raw, public_key, now):
     return dict(sequence=sequence, expiry_utc=expiry, hours_remaining=round(remaining/3600, 2),
                 level=level, body_sha256=hashlib.sha256(body).hexdigest(),
                 coverage_level=coverage_level, alerts=alerts, error='; '.join(alerts),
-                rollover_cutoff_utc=ROLL_CUTOFF_UTC,
-                rollover_basis='Cached broker MNQZ26 expiry 2026-12-18T23:59Z minus existing 7-day guard; reverify before migration',
+                symbol=symbol, rollover_cutoff_utc=cutoff,
+                rollover_basis='Cached broker '+symbol+' expiry minus existing 7-day guard; reverify before migration',
                 fresh_network_admission=now-issued <= 86400,
                 hosted_acceptance='UNKNOWN: public-feed monitoring cannot read VPS journals',
                 market_data='UNKNOWN: no hosted telemetry available to this public monitor',
