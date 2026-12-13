@@ -10,6 +10,11 @@ URL = 'https://raw.githubusercontent.com/AntonioDeas/fitmomtrader-input-feed/rev
 ROLL_CUTOFFS = {'MNQZ26':1797033540,'MNQH27':1804895940}
 ROLL_CUTOFF_UTC = 1797033540  # 2026-12-11 23:59 UTC, expiration minus 7 days
 
+def expiry_band(remaining):
+    for hours in (0,6,24,48,72):
+        if remaining <= hours*3600:return 'expired' if hours==0 else str(hours)+'h'
+    return 'beyond_72h'
+
 def operational_alerts(now, issued, cutoff=ROLL_CUTOFF_UTC):
     alerts = []
     if now >= cutoff:
@@ -50,6 +55,9 @@ def inspect(raw, public_key, now):
     return dict(sequence=sequence, expiry_utc=expiry, hours_remaining=round(remaining/3600, 2),
                 level=level, body_sha256=hashlib.sha256(body).hexdigest(),
                 coverage_level=coverage_level, alerts=alerts, error='; '.join(alerts),
+                notification_band=expiry_band(remaining),
+                thresholds_reached=[h for h in (72,48,24,6,0) if remaining<=h*3600],
+                successor_preparation_due=remaining<=72*3600,
                 symbol=symbol, rollover_cutoff_utc=cutoff,
                 rollover_basis='Cached broker '+symbol+' expiry minus existing 7-day guard; reverify before migration',
                 fresh_network_admission=now-issued <= 86400,
