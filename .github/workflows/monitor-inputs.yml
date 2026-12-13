@@ -24,7 +24,7 @@ jobs:
       - name: Check signed coverage without changing it
         run: python3 src/monitor_inputs.py trusted-verifier/keys/reviewer-public.pem
       - name: Maintain one public operational alert
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
         with:
           script: |
             const fs = require('fs');
@@ -32,9 +32,9 @@ jobs:
             const title = 'FitMomTrader signed-input operational alert';
             const issues = await github.paginate(github.rest.issues.listForRepo, {...context.repo,state:'open',creator:'github-actions[bot]',per_page:100});
             const issue = issues.find(i => i.title === title && !i.pull_request);
-            const marker = `<!-- input-monitor:${r.sequence || 'unknown'}:${r.level} -->`;
-            const body = `${marker}\nSigned input feed status: **${r.level}**.\n\n${r.sequence ? `Package ${r.sequence}; expiry ${new Date(r.expiry_utc*1000).toISOString()}.` : 'Feed fetch or signature validation failed.'}\n\n${r.error || ''}\n\nHuman review is required before signing any successor. Never extend validity without evidence. Hosted acceptance and current entry eligibility are not verified by this monitor.\n\n[Workflow evidence](https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
-            if (r.level !== 'healthy') {
+            const marker = `<!-- input-monitor:${r.sequence || 'unknown'}:${r.level}:${r.notification_band || 'unknown'} -->`;
+            const body = `${marker}\nSigned input feed status: **${r.level}**.\n\n${r.sequence ? `Package ${r.sequence}; expiry ${new Date(r.expiry_utc*1000).toISOString()}.` : 'Feed fetch or signature validation failed.'}\n\n${r.error || ''}\n\nRenewal checkpoint: ${r.notification_band || 'unknown'}; preparation required at 72h.\n\nHuman review is required before signing any successor. Never extend validity without evidence. Hosted acceptance and current entry eligibility are not verified by this monitor.\n\n[Workflow evidence](https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
+            if (r.level !== 'healthy' || r.successor_preparation_due) {
               if (!issue) await github.rest.issues.create({...context.repo,title,body});
               else if (!issue.body.includes(marker)) {
                 await github.rest.issues.update({...context.repo,issue_number:issue.number,body});
@@ -46,7 +46,7 @@ jobs:
             }
             await core.summary.addHeading('Signed input monitor').addCodeBlock(JSON.stringify(r,null,2)).write();
             if (['failure','expired','urgent'].includes(r.level)) core.setFailed('Signed input coverage needs attention');
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: input-monitor-result
