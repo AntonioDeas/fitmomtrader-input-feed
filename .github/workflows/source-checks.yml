@@ -1,11 +1,7 @@
-name: Public source evidence checks
+# Superseded for scheduled monitoring by collect-reviewed-evidence.yml.
+# Retained for manual historical diagnosis; its failures remain failures.
+name: Legacy retrieval diagnostic (manual only)
 on:
-  push:
-    paths:
-      - 'src/check_sources.py'
-      - '.github/workflows/source-checks.yml'
-  schedule:
-    - cron: '37 */6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
