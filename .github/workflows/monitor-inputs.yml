@@ -4,6 +4,7 @@ on:
     - cron: '11 * * * *'
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['src/monitor_inputs.py', '.github/workflows/monitor-inputs.yml']
 permissions:
   contents: read
@@ -13,6 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   monitor:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,9 +34,16 @@ jobs:
             const title = 'FitMomTrader signed-input operational alert';
             const issues = await github.paginate(github.rest.issues.listForRepo, {...context.repo,state:'open',creator:'github-actions[bot]',per_page:100});
             const issue = issues.find(i => i.title === title && !i.pull_request);
-            const marker = `<!-- input-monitor:${r.sequence || 'unknown'}:${r.level}:${r.notification_band || 'unknown'} -->`;
+            const reason = (r.alerts || []).join(',') || 'none';
+            const marker = `<!-- input-monitor:${r.sequence || 'unknown'}:${r.level}:${r.notification_band || 'unknown'}:${reason} -->`;
             const body = `${marker}\nSigned input feed status: **${r.level}**.\n\n${r.sequence ? `Package ${r.sequence}; expiry ${new Date(r.expiry_utc*1000).toISOString()}.` : 'Feed fetch or signature validation failed.'}\n\n${r.error || ''}\n\nRenewal checkpoint: ${r.notification_band || 'unknown'}; preparation required at 72h.\n\nHuman review is required before signing any successor. Never extend validity without evidence. Hosted acceptance and current entry eligibility are not verified by this monitor.\n\n[Workflow evidence](https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`;
-            if (r.level !== 'healthy' || r.successor_preparation_due) {
+            // All accepted lifetimes are <=72h. Keep early reminders separate
+            // so they cannot prevent a resolved operational alert closing.
+            const reminderTitle = 'FitMomTrader successor preparation';
+            const reminder = issues.find(i => i.title === reminderTitle && !i.pull_request);
+            const healthy = r.level === 'healthy' && r.fresh_network_admission === true
+              && r.hours_remaining > 0 && Array.isArray(r.alerts) && !r.alerts.length;
+            if (!healthy) {
               if (!issue) await github.rest.issues.create({...context.repo,title,body});
               else if (!issue.body.includes(marker)) {
                 await github.rest.issues.update({...context.repo,issue_number:issue.number,body});
@@ -43,6 +52,15 @@ jobs:
             } else if (issue) {
               await github.rest.issues.createComment({...context.repo,issue_number:issue.number,body:'Published signed coverage is healthy again. This does not establish VPS acceptance.'});
               await github.rest.issues.update({...context.repo,issue_number:issue.number,state:'closed'});
+            }
+            if (healthy && r.successor_preparation_due) {
+              if (!reminder) await github.rest.issues.create({...context.repo,title:reminderTitle,body});
+              else if (!reminder.body.includes(marker)) {
+                await github.rest.issues.update({...context.repo,issue_number:reminder.number,body});
+                await github.rest.issues.createComment({...context.repo,issue_number:reminder.number,body});
+              }
+            } else if (reminder) {
+              await github.rest.issues.update({...context.repo,issue_number:reminder.number,state:'closed'});
             }
             await core.summary.addHeading('Signed input monitor').addCodeBlock(JSON.stringify(r,null,2)).write();
             if (['failure','expired','urgent'].includes(r.level)) core.setFailed('Signed input coverage needs attention');
